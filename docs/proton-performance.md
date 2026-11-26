@@ -14,7 +14,7 @@ median frame time fell from 312 to 50 ms.
 
 ## Build the matching wineserver
 
-The [vendored patch](../scripts/wineserver-view-tree.patch) is the tested
+The [vendored patch](../scripts/wineserver-view-tree.patch.txt) is the tested
 backport of [CachyOS wine-cachyos PR #50](https://github.com/CachyOS/wine-cachyos/pull/50),
 commit `fd66dbc`. Apply it to wine-cachyos
 `e3186244be1b83e0319ee6fa1b22d67e2ed76e47`
@@ -24,7 +24,7 @@ server protocol matched to the Wine client.
 
 ```sh
 # In the matching wine-cachyos source checkout
-git apply /path/to/cool_fox/scripts/wineserver-view-tree.patch
+git apply /path/to/VIctoria-Alexandrina/scripts/wineserver-view-tree.patch.txt
 autoreconf -fi
 mkdir -p build-server
 cd build-server
