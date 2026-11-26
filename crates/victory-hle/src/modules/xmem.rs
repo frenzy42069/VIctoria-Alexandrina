@@ -168,8 +168,12 @@ pub extern "system" fn XMemVirtualAlloc(
             "XMemVirtualAlloc"
         );
     }
-    if !at.is_null() && !placeholder {
-        victory_gpu::title_memory_allocated(at as usize, size);
+    if !at.is_null() {
+        if !placeholder {
+            victory_gpu::title_memory_allocated(at as usize, size);
+        } else if on_wine() {
+            victory_gpu::title_memory_placeholder(at as usize, size);
+        }
     }
     note_protection(asked, kind, flags, at as usize, size);
     at

@@ -1115,6 +1115,16 @@ fn placeholder(block: usize) -> bool {
     status >= 0 && region.region_type & PLACEHOLDER_RESERVATION != 0
 }
 
+/// Records a placeholder reserved by the title runtime on hosts that do
+/// not report the placeholder bit in `NtQueryVirtualMemory`.
+pub fn title_memory_placeholder(at: usize, len: usize) {
+    let first = at.div_ceil(BLOCK);
+    let end = at.saturating_add(len) / BLOCK;
+    if first < end && known_holes() {
+        guards().placeholders.insert(first, end);
+    }
+}
+
 /// The runtime gave the title memory at `[at, at + len)`, allocated or
 /// committed: what was known of holes there is asked again.
 pub fn title_memory_allocated(at: usize, len: usize) {
@@ -1122,6 +1132,7 @@ pub fn title_memory_allocated(at: usize, len: usize) {
         return;
     }
     let mut g = guards();
+    g.forget_placeholders(at, len);
     let blocks: Vec<usize> = g.held.range(at / BLOCK..at.saturating_add(len).div_ceil(BLOCK)).collect();
     for block in blocks {
         g.held.remove(block);
@@ -1371,6 +1382,8 @@ struct Guards {
     absent: Blocks,
     /// Of those, the ones in placeholders ([`known_holes`]).
     held: Blocks,
+    /// Fully covered blocks of placeholder reservations reported by xmem.
+    placeholders: BTreeMap<usize, usize>,
     /// Blocks that were absent and turned out to be other memory than views
     /// when something was there again: never guarded, copied every time.
     foreign: BTreeSet<usize>,
@@ -1390,6 +1403,16 @@ struct Guards {
 }
 
 impl Guards {
+    fn registered_placeholder(&self, block: usize) -> bool {
+        self.placeholders.range(..=block).next_back().is_some_and(|(_, end)| block < *end)
+    }
+
+    fn forget_placeholders(&mut self, at: usize, len: usize) {
+        let first = at / BLOCK;
+        let end = if len == 0 { first + 1 } else { at.saturating_add(len).div_ceil(BLOCK) };
+        self.placeholders.retain(|start, stop| end <= *start || *stop <= first);
+    }
+
     fn left_alone(&self, block: usize) -> bool {
         self.kernel.iter().chain(&self.changing).any(|&(first, last)| (first..last).contains(&block))
     }
@@ -1418,6 +1441,7 @@ static GUARDS: Mutex<Guards> = Mutex::new(Guards {
     clean: Blocks::new(),
     absent: Blocks::new(),
     held: Blocks::new(),
+    placeholders: BTreeMap::new(),
     foreign: BTreeSet::new(),
     kernel: Vec::new(),
     changing: Vec::new(),
@@ -1939,7 +1963,7 @@ fn protect_here(g: &mut Guards, from: usize, to: usize) {
         }
         if block < uncommitted_until {
             g.absent.insert(block);
-            if known_holes() && placeholder(block) {
+            if known_holes() && (g.registered_placeholder(block) || placeholder(block)) {
                 g.held.insert(block);
             }
         }
@@ -2475,6 +2499,7 @@ pub fn title_memory_unmapping(at: usize, len: usize) {
 /// of the next memory at the address.
 pub fn title_memory_freed(at: usize, len: usize) {
     let mut g = guards();
+    g.forget_placeholders(at, len);
     let first = at / BLOCK;
     let noted = [g.protected.range(first..).next(), g.absent.range(first..).next(), g.foreign.range(first..).next().copied()];
     let Some(noted) = noted.into_iter().flatten().min() else {
@@ -2797,6 +2822,28 @@ mod tests {
                 },
             )
         };
+    }
+
+    #[test]
+    fn reported_placeholder_is_known_until_part_is_freed() {
+        if !super::known_holes() {
+            return;
+        }
+        let at = placeholder(3);
+        let block = at / BLOCK;
+        super::title_memory_placeholder(at, 2 * BLOCK);
+        {
+            let g = guards();
+            assert!(g.registered_placeholder(block));
+            assert!(g.registered_placeholder(block + 1));
+            assert!(!g.registered_placeholder(block + 2));
+        }
+        title_memory_freed(at + BLOCK, 0);
+        assert!(!guards().registered_placeholder(block));
+        for index in 0..3 {
+            // SAFETY: each block is a separate, live placeholder from this test.
+            assert_ne!(unsafe { VirtualFree((at + index * BLOCK) as *mut _, 0, MEM_RELEASE) }, 0);
+        }
     }
 
     /// A placeholder of `blocks` blocks, each its own.
