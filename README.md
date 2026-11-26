@@ -1,4 +1,15 @@
-# VIctory on an RX 7900 XTX
+# VIctoria-Alexandrina
+
+VIctoria-Alexandrina is an independent hard fork of
+[codec-d/cool_fox](https://github.com/codec-d/cool_fox), which is based on
+[Marvisak/VIctory](https://github.com/Marvisak/VIctory). This fork carries the
+tested Linux fixes for Proton and Wine, including shader loop lowering,
+memory placeholder tracking, and a matching wineserver patch.
+
+See the [Proton setup and performance notes](docs/proton-performance.md).
+The original Cool Fox documentation follows.
+
+## VIctory on an RX 7900 XTX
 
 ## Run the codec_d Windows build
 
